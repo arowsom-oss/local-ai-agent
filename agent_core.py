@@ -815,6 +815,7 @@ def _run_turn_impl(messages, user_text, ask_approval, log=print, model=MODEL, st
                 problem = prompt_problem(args["prompt"])
                 kind = "image" if name == "generate_image" else "video"
                 if generation_failed:
+                    audit("decision_refused_by_code", name, args, model)
                     result = "Error: generation is paused for this turn after a refusal or delivery failure. Send a new request."
                 elif problem:
                     audit("decision_refused_by_code", name, args, model)

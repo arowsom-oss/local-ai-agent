@@ -191,6 +191,29 @@ def test_generation_approved_then_stopped():
     )
 
 
+
+def test_generation_retry_after_failure_is_logged_as_refused():
+    with patch.object(core, "run_generation",
+                      return_value={"error": "Simulated failure"}) as generate:
+        result = h.run_calls([
+            h.tool_call("generate_image", {"prompt": "A sailboat"}),
+            h.tool_call("generate_image", {"prompt": "A mountain"})
+        ])
+
+    generate.assert_called_once_with("image", "A sailboat", None)
+
+    assert [p[0] for p in result.popups] == ["generation"]
+
+    events = [e[0] for e in result.audit]
+
+    assert events == [
+        "decision_approved",
+        "generation_result",
+        "decision_refused_by_code",
+        "generation_result"
+    ], "Incorrect audit sequence; events were " + str(events)
+
+
 def test_generation_denied_and_invalid_before_any_work():
     with patch.object(core, "run_generation", side_effect=AssertionError("denied")):
         result = h.run_calls([h.tool_call("generate_video", {"prompt": "A boat"})], decisions={"generation": False})
