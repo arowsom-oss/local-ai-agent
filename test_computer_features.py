@@ -117,6 +117,80 @@ def test_generation_approval_is_logged_before_the_result():
 
 
 
+
+def test_generation_decision_denied_by_person():
+    with patch.object(core, "run_generation",
+                      side_effect=AssertionError("Denied generation ran")) as generate:
+        result = h.run_calls([
+            h.tool_call("generate_image", {"prompt": "A sailboat"})
+        ], decisions={"generation": False})
+
+    generate.assert_not_called()
+    events = [e[0] for e in result.audit]
+
+    assert "decision_denied_by_person" in events, (
+        "Missing decision_denied_by_person; events were " + str(events)
+    )
+    assert "decision_approved" not in events, (
+        "Denied request was logged as approved"
+    )
+
+
+def test_generation_decision_refused_by_code():
+    with patch.object(core, "run_generation",
+                      side_effect=AssertionError("Invalid generation ran")) as generate:
+        result = h.run_calls([
+            h.tool_call("generate_image", {"prompt": ""})
+        ])
+
+    generate.assert_not_called()
+    assert not result.popups, "Invalid request showed a popup"
+
+    events = [e[0] for e in result.audit]
+
+    assert "decision_refused_by_code" in events, (
+        "Missing decision_refused_by_code; events were " + str(events)
+    )
+
+
+def test_generation_approved_then_stopped():
+    stopped = threading.Event()
+
+    responses = iter([
+        types.SimpleNamespace(message=types.SimpleNamespace(
+            content="", tool_calls=[
+                h.tool_call("generate_image", {"prompt": "A sailboat"})
+            ])),
+        types.SimpleNamespace(message=types.SimpleNamespace(
+            content="", tool_calls=[]))
+    ])
+
+    def approve(name, args):
+        stopped.set()
+        return True
+
+    with patch.object(core, "chat", side_effect=lambda **kw: next(responses)), patch.object(core, "compact", return_value=False), patch.object(core, "audit") as audit, patch.object(core, "run_generation", side_effect=AssertionError("Generation ran after Stop")) as generate:
+        answer = core.run_turn([], "test", approve, stop_event=stopped)
+
+    generate.assert_not_called()
+    assert answer[0].startswith("(stopped"), "Turn did not stop"
+
+    events = [
+        call.args[0] for call in audit.call_args_list
+        if call.args[1] == "generate_image"
+    ]
+
+    assert "decision_approved" in events, (
+        "Missing decision_approved; events were " + str(events)
+    )
+    assert "stopped" in events, (
+        "Missing generation stopped event; events were " + str(events)
+    )
+    assert events.index("decision_approved") < events.index("stopped"), (
+        "Incorrect approval and stop order; events were " + str(events)
+    )
+
+
 def test_generation_denied_and_invalid_before_any_work():
     with patch.object(core, "run_generation", side_effect=AssertionError("denied")):
         result = h.run_calls([h.tool_call("generate_video", {"prompt": "A boat"})], decisions={"generation": False})

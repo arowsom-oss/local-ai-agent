@@ -817,14 +817,17 @@ def _run_turn_impl(messages, user_text, ask_approval, log=print, model=MODEL, st
                 if generation_failed:
                     result = "Error: generation is paused for this turn after a refusal or delivery failure. Send a new request."
                 elif problem:
+                    audit("decision_refused_by_code", name, args, model)
                     result = "Error: " + problem
                 elif not approved(ask_approval, "generation", {"kind": kind, "prompt": args["prompt"],
                         "limits": "512x512 image, 2 steps" if kind == "image" else "LTX 2B: 384x256, 65 frames, 30 steps; prompt encoder capped at 128 tokens",
                         "output": "Artifacts preview plus project/generated backup; new unique file; existing files never overwritten"}):
+                    audit("decision_denied_by_person", name, args, model)
                     result = "Error: user denied this generation request"
                 else:
                     audit("decision_approved", name, args, model)
                     if stopped(stop_event):
+                        audit("stopped", name, args, model, note="tool not run")
                         result = "Error: stopped by the user"
                     else:
                         response = run_generation(kind, args["prompt"], stop_event)
