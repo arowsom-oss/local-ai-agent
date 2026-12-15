@@ -822,25 +822,27 @@ def _run_turn_impl(messages, user_text, ask_approval, log=print, model=MODEL, st
                         "limits": "512x512 image, 2 steps" if kind == "image" else "LTX 2B: 384x256, 65 frames, 30 steps; prompt encoder capped at 128 tokens",
                         "output": "Artifacts preview plus project/generated backup; new unique file; existing files never overwritten"}):
                     result = "Error: user denied this generation request"
-                elif stopped(stop_event):
-                    result = "Error: stopped by the user"
                 else:
-                    response = run_generation(kind, args["prompt"], stop_event)
-                    if not isinstance(response, dict) or ("error" not in response and not isinstance(response.get("path"), str)):
-                        result = "Error: invalid generation result; no Artifact was added. Review before retrying."
-                    elif "error" in response:
-                        result = "Error: " + str(response["error"])
-                    elif stopped(stop_event):
-                        result = "Error: generation completed after Stop; its file remains, but no Artifact was added."
+                    audit("decision_approved", name, args, model)
+                    if stopped(stop_event):
+                        result = "Error: stopped by the user"
                     else:
-                        try:
-                            artifact = record_generated(response["path"], kind)
-                            result = (f"Created {kind}: Artifact {artifact.number} in the Artifacts panel. "
-                                      "A backup remains in this app's generated folder; Export saves a chosen copy.")
-                        except (ValueError, OSError, TypeError):
-                            result = ("Error: the generated file was saved, but it could not be added to Artifacts. "
-                                      "Use Artifacts > More > Open generated image or video after reviewing the "
-                                      "Artifact limits. Do not regenerate automatically.")
+                        response = run_generation(kind, args["prompt"], stop_event)
+                        if not isinstance(response, dict) or ("error" not in response and not isinstance(response.get("path"), str)):
+                            result = "Error: invalid generation result; no Artifact was added. Review before retrying."
+                        elif "error" in response:
+                            result = "Error: " + str(response["error"])
+                        elif stopped(stop_event):
+                            result = "Error: generation completed after Stop; its file remains, but no Artifact was added."
+                        else:
+                            try:
+                                artifact = record_generated(response["path"], kind)
+                                result = (f"Created {kind}: Artifact {artifact.number} in the Artifacts panel. "
+                                          "A backup remains in this app's generated folder; Export saves a chosen copy.")
+                            except (ValueError, OSError, TypeError):
+                                result = ("Error: the generated file was saved, but it could not be added to Artifacts. "
+                                          "Use Artifacts > More > Open generated image or video after reviewing the "
+                                          "Artifact limits. Do not regenerate automatically.")
                 audit("generation_result", name, args, model, note=result)
                 if result.startswith("Error:"):
                     generation_failed = True

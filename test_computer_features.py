@@ -97,6 +97,26 @@ def test_generation_always_has_exact_prompt_popup_even_during_plan():
     generate.assert_called_once_with("image", "A sailboat", None)
 
 
+def test_generation_approval_is_logged_before_the_result():
+    with patch.object(core, "run_generation",
+                      return_value={"path": "fixed/generated/random.png"}):
+        result = h.run_calls([
+            h.tool_call("generate_image", {"prompt": "A sailboat"})
+        ])
+
+    events = [e[0] for e in result.audit]
+
+    assert "decision_approved" in events, (
+        "No decision_approved event; events were " + str(events)
+    )
+
+    assert (
+        "generation_result" in events
+        and events.index("decision_approved") < events.index("generation_result")
+    ), "Incorrect event sequence; events were " + str(events)
+
+
+
 def test_generation_denied_and_invalid_before_any_work():
     with patch.object(core, "run_generation", side_effect=AssertionError("denied")):
         result = h.run_calls([h.tool_call("generate_video", {"prompt": "A boat"})], decisions={"generation": False})
